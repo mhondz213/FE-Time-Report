@@ -13,7 +13,14 @@ const DEFAULT_PROJECTS = [
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const today = () => new Date().toISOString().slice(0, 10);
+function localDateStr(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+const today = () => localDateStr(new Date());
 
 const $ = (id) => document.getElementById(id);
 
@@ -151,14 +158,14 @@ function filtered() {
     });
 }
 
-// Week key (Monday-based) e.g. "2026-W51"
+// Week key (Monday-based), returns the Monday date as local YYYY-MM-DD
 function weekKey(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
   if (Number.isNaN(d.getTime())) return null;
   const day = d.getDay(); // 0 Sun - 6 Sat
   const diffToMonday = (day === 0 ? -6 : 1) - day;
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diffToMonday);
-  return monday.toISOString().slice(0, 10);
+  return localDateStr(monday);
 }
 
 function getTodayTotal() {
@@ -210,7 +217,7 @@ function render() {
       .map((r) => {
         const dayName = getDayName(r.date);
         return `
-      <tr data-index="${r._i}">
+      <tr data-index="${r._i}" data-id="${esc(r.id)}">
         <td>
           <input type="date" value="${esc(r.date)}" data-field="date">
         </td>
@@ -331,6 +338,7 @@ let dragBadge = null;
 let dragGhost = null;
 let dragOffsetX = 0;
 let dragOffsetY = 0;
+let dragPointerId = null;
 
 function clearDragIndicators() {
   $("rows").querySelectorAll("tr").forEach((tr) => {
@@ -338,9 +346,15 @@ function clearDragIndicators() {
   });
 }
 
-// Move the held row immediately when it lines up with another row
+// Move the held row immediately when it lines up with another row.
+// We move the existing <tr> in the DOM (instead of re-rendering) so the
+// touch/pointer target stays alive and the drag never stops mid-way.
 function moveRowLive(targetIndex, after) {
   const fromIndex = dragState.fromIndex;
+  const tbody = $("rows");
+  const sourceTr = tbody.querySelector(`tr[data-index="${fromIndex}"]`);
+  const targetTr = tbody.querySelector(`tr[data-index="${targetIndex}"]`);
+  if (!sourceTr || !targetTr || sourceTr === targetTr) return false;
 
   let insertAt = targetIndex;
   if (fromIndex < targetIndex) insertAt = targetIndex - 1;
@@ -349,20 +363,28 @@ function moveRowLive(targetIndex, after) {
   if (insertAt >= data.length) insertAt = data.length - 1;
   if (insertAt === fromIndex) return false;
 
+  // 1) Move the row element itself in the DOM
+  if (after) targetTr.after(sourceTr);
+  else targetTr.before(sourceTr);
+
+  // 2) Mirror the new order in the data array
   const next = data.slice();
   const [moving] = next.splice(fromIndex, 1);
   next.splice(insertAt, 0, moving);
   data = next;
 
-  dragState.fromIndex = insertAt;
-  dragState.overIndex = insertAt;
+  // 3) Re-sync visible row indices to the new data order (uses id, safe with filters)
+  tbody.querySelectorAll("tr[data-id]").forEach((tr) => {
+    const newIndex = data.findIndex((item) => item.id === tr.dataset.id);
+    if (newIndex >= 0) tr.dataset.index = String(newIndex);
+    tr.classList.remove("drag-over-before", "drag-over-after");
+  });
+
+  dragState.fromIndex = Number(sourceTr.dataset.index);
+  dragState.overIndex = dragState.fromIndex;
   dragState.overAfter = false;
   dragState.didMove = true;
-
-  render();
-
-  const source = $("rows").querySelector(`tr[data-index="${insertAt}"]`);
-  if (source) source.classList.add("drag-source");
+  sourceTr.classList.add("drag-source");
   return true;
 }
 
@@ -429,6 +451,7 @@ function finishDrag(commit) {
   dragBadge = null;
   if (dragGhost) dragGhost.remove();
   dragGhost = null;
+  dragPointerId = null;
 
   clearDragIndicators();
   document.body.classList.remove("is-dragging");
@@ -517,83 +540,54 @@ function startDrag(clientX, clientY, tr, handle) {
   dragScrollFrame = requestAnimationFrame(autoScrollWhileDragging);
 }
 
-$("rows").addEventListener("mousedown", (e) => {
-  if (e.button !== 0) return; // left mouse only
+// Pointer events handle mouse, touch, and pen in one flow.
+// Pointer capture keeps events firing even when the finger moves fast or off the row.
+$("rows").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return; // primary button / touch
   const handle = e.target.closest("[data-drag-handle]");
   if (!handle) return;
   const tr = handle.closest("tr");
   if (!tr) return;
-  e.preventDefault(); // prevent text selection
+
+  e.preventDefault(); // stop text selection and scrolling
+  try { handle.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  dragPointerId = e.pointerId;
   startDrag(e.clientX, e.clientY, tr, handle);
 });
 
-// Touch support (cellphone/tablet)
-$("rows").addEventListener(
-  "touchstart",
-  (e) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-    const handle = e.target.closest("[data-drag-handle]");
-    if (!handle) return;
-    const tr = handle.closest("tr");
-    if (!tr) return;
-    e.preventDefault(); // stop scrolling while starting a drag
-    startDrag(touch.clientX, touch.clientY, tr, handle);
-  },
-  { passive: false }
-);
-
-document.addEventListener("mousemove", (e) => {
-  if (!dragState) return;
-  dragMouseX = e.clientX;
-  dragMouseY = e.clientY;
-  if (dragGhost) {
-    dragGhost.style.left = e.clientX - dragOffsetX + "px";
-    dragGhost.style.top = e.clientY - dragOffsetY + "px";
-  }
-  if (dragBadge) {
-    dragBadge.style.left = e.clientX + 14 + "px";
-    dragBadge.style.top = e.clientY + 14 + "px";
-  }
-  updateDragTarget(e.clientY);
-});
-
-document.addEventListener("mouseup", (e) => {
-  if (!dragState) return;
-  if (e.button !== 0) return;
-  finishDrag(true);
-});
-
 document.addEventListener(
-  "touchmove",
+  "pointermove",
   (e) => {
     if (!dragState) return;
-    const touch = e.touches[0];
-    if (!touch) return;
+    if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
     e.preventDefault(); // prevent page/table scroll while dragging
-    dragMouseX = touch.clientX;
-    dragMouseY = touch.clientY;
+
+    dragMouseX = e.clientX;
+    dragMouseY = e.clientY;
     if (dragGhost) {
-      dragGhost.style.left = touch.clientX - dragOffsetX + "px";
-      dragGhost.style.top = touch.clientY - dragOffsetY + "px";
+      dragGhost.style.left = e.clientX - dragOffsetX + "px";
+      dragGhost.style.top = e.clientY - dragOffsetY + "px";
     }
     if (dragBadge) {
-      dragBadge.style.left = touch.clientX + 14 + "px";
-      dragBadge.style.top = touch.clientY + 14 + "px";
+      dragBadge.style.left = e.clientX + 14 + "px";
+      dragBadge.style.top = e.clientY + 14 + "px";
     }
-    updateDragTarget(touch.clientY);
+    updateDragTarget(e.clientY);
   },
   { passive: false }
 );
 
-document.addEventListener("touchend", (e) => {
+document.addEventListener("pointerup", (e) => {
   if (!dragState) return;
-  e.preventDefault();
+  if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
+  dragPointerId = null;
   finishDrag(true);
 });
 
-document.addEventListener("touchcancel", () => {
+document.addEventListener("pointercancel", (e) => {
   if (!dragState) return;
+  if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
+  dragPointerId = null;
   finishDrag(false);
 });
 
@@ -790,3 +784,23 @@ $("printBtn").addEventListener("click", () => window.print());
 // ---- Init ----
 initTheme();
 render();
+
+// Auto-refresh date/day display when the day changes (even if page stays open)
+let lastSeenDate = today();
+
+function refreshDateIfNeeded() {
+  const now = today();
+  const banner = $("todayDisplay");
+  if (banner) banner.textContent = "Today: " + formatLongDate(now);
+
+  if (now !== lastSeenDate) {
+    lastSeenDate = now;
+    render(); // refresh "This Day" totals and day-dependent UI
+  }
+}
+
+setInterval(refreshDateIfNeeded, 30000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshDateIfNeeded();
+});
+window.addEventListener("focus", refreshDateIfNeeded);
