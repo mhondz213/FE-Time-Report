@@ -467,16 +467,10 @@ function finishDrag(commit) {
   render();
 }
 
-$("rows").addEventListener("mousedown", (e) => {
-  if (e.button !== 0) return; // left mouse only
-  const handle = e.target.closest("[data-drag-handle]");
-  if (!handle) return;
-  const tr = handle.closest("tr");
-  if (!tr) return;
-
-  e.preventDefault(); // prevent text selection
-  dragMouseX = e.clientX;
-  dragMouseY = e.clientY;
+function startDrag(clientX, clientY, tr, handle) {
+  if (dragState) return;
+  dragMouseX = clientX;
+  dragMouseY = clientY;
 
   dragState = {
     fromIndex: Number(handle.dataset.dragHandle),
@@ -493,8 +487,8 @@ $("rows").addEventListener("mousedown", (e) => {
 
   // Build a floating copy of the row that visually detaches from the table
   const rect = tr.getBoundingClientRect();
-  dragOffsetX = e.clientX - rect.left;
-  dragOffsetY = e.clientY - rect.top;
+  dragOffsetX = clientX - rect.left;
+  dragOffsetY = clientY - rect.top;
 
   dragGhost = document.createElement("div");
   dragGhost.className = "drag-ghost";
@@ -516,12 +510,38 @@ $("rows").addEventListener("mousedown", (e) => {
   dragBadge = document.createElement("div");
   dragBadge.className = "drag-badge";
   dragBadge.textContent = "Moving row…";
-  dragBadge.style.left = e.clientX + 14 + "px";
-  dragBadge.style.top = e.clientY + 14 + "px";
+  dragBadge.style.left = clientX + 14 + "px";
+  dragBadge.style.top = clientY + 14 + "px";
   document.body.appendChild(dragBadge);
 
   dragScrollFrame = requestAnimationFrame(autoScrollWhileDragging);
+}
+
+$("rows").addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return; // left mouse only
+  const handle = e.target.closest("[data-drag-handle]");
+  if (!handle) return;
+  const tr = handle.closest("tr");
+  if (!tr) return;
+  e.preventDefault(); // prevent text selection
+  startDrag(e.clientX, e.clientY, tr, handle);
 });
+
+// Touch support (cellphone/tablet)
+$("rows").addEventListener(
+  "touchstart",
+  (e) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    const handle = e.target.closest("[data-drag-handle]");
+    if (!handle) return;
+    const tr = handle.closest("tr");
+    if (!tr) return;
+    e.preventDefault(); // stop scrolling while starting a drag
+    startDrag(touch.clientX, touch.clientY, tr, handle);
+  },
+  { passive: false }
+);
 
 document.addEventListener("mousemove", (e) => {
   if (!dragState) return;
@@ -542,6 +562,39 @@ document.addEventListener("mouseup", (e) => {
   if (!dragState) return;
   if (e.button !== 0) return;
   finishDrag(true);
+});
+
+document.addEventListener(
+  "touchmove",
+  (e) => {
+    if (!dragState) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    e.preventDefault(); // prevent page/table scroll while dragging
+    dragMouseX = touch.clientX;
+    dragMouseY = touch.clientY;
+    if (dragGhost) {
+      dragGhost.style.left = touch.clientX - dragOffsetX + "px";
+      dragGhost.style.top = touch.clientY - dragOffsetY + "px";
+    }
+    if (dragBadge) {
+      dragBadge.style.left = touch.clientX + 14 + "px";
+      dragBadge.style.top = touch.clientY + 14 + "px";
+    }
+    updateDragTarget(touch.clientY);
+  },
+  { passive: false }
+);
+
+document.addEventListener("touchend", (e) => {
+  if (!dragState) return;
+  e.preventDefault();
+  finishDrag(true);
+});
+
+document.addEventListener("touchcancel", () => {
+  if (!dragState) return;
+  finishDrag(false);
 });
 
 // Cancel drag if mouse leaves window or user presses Escape
