@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FE Time Report</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">FE</div>
+      <span>FE Time Report</span>
+    </div>
+
+    <div class="actions">
+      <button id="darkModeBtn" class="toggle-btn" title="Toggle dark mode">🌙 Dark mode</button>
+      <button id="settingsBtn">⚙ Projects</button>
+      <button id="addProjectBtn">＋ Add project</button>
+      <button id="exportBtn">↓ Export CSV</button>
+      <button id="printBtn">Print</button>
+      <button class="primary" id="addBtn">＋ Add entry</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <p class="eyebrow">Personal Time Tracker</p>
+        <h1>FE Time Report</h1>
+        <p class="sub">Track your daily work hours, projects, and notes in one place.</p>
+        <p class="today-display" id="todayDisplay"></p>
+      </div>
+      <div class="hint" id="saveStatus">Changes are saved automatically in this browser.</div>
+    </section>
+
+    <section class="stats">
+      <div class="stat">
+        <small>TOTAL DAYS</small>
+        <strong id="totalDays">0</strong>
+      </div>
+      <div class="stat">
+        <small>TOTAL MONTHS</small>
+        <strong id="totalMonths">0</strong>
+      </div>
+      <div class="stat">
+        <small>TOTAL HOURS</small>
+        <strong id="totalHours">0</strong>
+      </div>
+      <div class="stat">
+        <small>THIS DAY</small>
+        <strong id="dayHours">0</strong>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <label>
+        From
+        <input type="date" id="fromDate">
+      </label>
+      <label>
+        To
+        <input type="date" id="toDate">
+      </label>
+      <label>
+        Project
+        <select id="projectFilter">
+          <option value="">All projects</option>
+        </select>
+      </label>
+      <label>
+        Status
+        <select id="statusFilter">
+          <option value="">All statuses</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Completed">Completed</option>
+        </select>
+      </label>
+      <input id="search" placeholder="Search notes or project…">
+      <button id="clearFilters">Clear filters</button>
+    </section>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:150px">Date</th>
+            <th style="width:110px">Day</th>
+            <th style="width:100px">Hours</th>
+            <th style="width:420px">Project</th>
+            <th>Notes / Task</th>
+            <th style="width:150px">Status</th>
+            <th style="width:78px">Action</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+        <tfoot>
+          <tr>
+            <td id="footerWeeks" title="Total weeks">0</td>
+            <td id="footerDays" title="Total days">0</td>
+            <td id="footerTotal" title="Total hours">0</td>
+            <td colspan="2" id="footerNote" class="footer-note"></td>
+            <td colspan="2" class="footer-total-label">TOTAL</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="footer">
+      <span>Tip: Click any cell to edit. Your data stays in this browser.</span>
+      <span>FE Time Report • Export CSV for backup</span>
+    </div>
+  </main>
+
+  <dialog id="settings">
+    <div class="settings-header">
+      <h2 style="margin:0">Projects</h2>
+      <p class="hint" style="margin:6px 0 0">Manage your projects one by one. Use Edit to rename or Delete to remove.</p>
+    </div>
+
+    <div class="settings-add-row">
+      <input id="newProjectInput" type="text" placeholder="Add a new project name...">
+      <button class="primary" id="addProjectInSettings">Add</button>
+    </div>
+
+    <div id="projectList" class="project-list"></div>
+
+    <div class="actions dialog-actions">
+      <button id="closeSettings">Close</button>
+    </div>
+  </dialog>
+
+  <script src="script.js"></script>
+</body>
+</html>
