@@ -253,6 +253,7 @@ function render() {
   const fmt = (n) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
   $("totalDays").textContent = uniqueDays;
+  $("totalWeeks").textContent = uniqueWeeks;
   $("totalMonths").textContent = uniqueMonths;
   $("totalHours").textContent = fmt(total);
   $("dayHours").textContent = fmt(dayTotal);
