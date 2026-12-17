@@ -323,21 +323,127 @@ $("rows").addEventListener("click", (e) => {
 
 // ---- Drag to reorder rows (hold handle, then drop) ----
 let dragState = null;
+let dragMouseX = 0;
+let dragMouseY = 0;
+let dragScrollFrame = null;
+let dragBadge = null;
+let dragGhost = null;
+let dragOffsetX = 0;
+let dragOffsetY = 0;
 
 function clearDragIndicators() {
   $("rows").querySelectorAll("tr").forEach((tr) => {
-    tr.classList.remove("dragging", "drag-over-before", "drag-over-after");
+    tr.classList.remove("dragging", "drag-source", "drag-over-before", "drag-over-after");
   });
+}
+
+// Move the held row immediately when it lines up with another row
+function moveRowLive(targetIndex, after) {
+  const fromIndex = dragState.fromIndex;
+
+  let insertAt = targetIndex;
+  if (fromIndex < targetIndex) insertAt = targetIndex - 1;
+  if (after) insertAt += 1;
+  if (insertAt < 0) insertAt = 0;
+  if (insertAt >= data.length) insertAt = data.length - 1;
+  if (insertAt === fromIndex) return false;
+
+  const next = data.slice();
+  const [moving] = next.splice(fromIndex, 1);
+  next.splice(insertAt, 0, moving);
+  data = next;
+
+  dragState.fromIndex = insertAt;
+  dragState.overIndex = insertAt;
+  dragState.overAfter = false;
+  dragState.didMove = true;
+
+  render();
+
+  const source = $("rows").querySelector(`tr[data-index="${insertAt}"]`);
+  if (source) source.classList.add("drag-source");
+  return true;
+}
+
+function updateDragTarget(clientY) {
+  if (!dragState) return;
+  const el = document.elementFromPoint(dragMouseX, clientY);
+  const tr = el ? el.closest("#rows tr") : null;
+  if (!tr || !tr.dataset.index) return;
+
+  const rect = tr.getBoundingClientRect();
+  const after = clientY > rect.top + rect.height / 2;
+  const targetIndex = Number(tr.dataset.index);
+
+  // Live reorder: swap positions as soon as the held row lines up with this row
+  if (targetIndex !== dragState.fromIndex) {
+    if (moveRowLive(targetIndex, after)) return;
+  }
+
+  dragState.overIndex = targetIndex;
+  dragState.overAfter = after;
+
+  clearDragIndicators();
+  const fromTr = $("rows").querySelector(`tr[data-index="${dragState.fromIndex}"]`);
+  if (fromTr) fromTr.classList.add("drag-source");
+  tr.classList.add(after ? "drag-over-after" : "drag-over-before");
+}
+
+// Auto-scroll the table while dragging near the top/bottom edge
+// (no need to use the mouse wheel)
+function autoScrollWhileDragging() {
+  if (!dragState) return;
+  const wrap = document.querySelector(".table-wrap");
+  if (!wrap) return;
+
+  const rect = wrap.getBoundingClientRect();
+  const edge = 55;
+  const maxSpeed = 16;
+
+  let speed = 0;
+  if (dragMouseY < rect.top + edge) {
+    const distance = rect.top + edge - dragMouseY;
+    speed = -Math.min(maxSpeed, Math.max(2, distance / 3));
+  } else if (dragMouseY > rect.bottom - edge) {
+    const distance = dragMouseY - (rect.bottom - edge);
+    speed = Math.min(maxSpeed, Math.max(2, distance / 3));
+  }
+
+  if (speed !== 0) {
+    const before = wrap.scrollTop;
+    wrap.scrollTop = before + speed;
+    if (wrap.scrollTop !== before) updateDragTarget(dragMouseY);
+  }
+
+  dragScrollFrame = requestAnimationFrame(autoScrollWhileDragging);
 }
 
 function finishDrag(commit) {
   if (!dragState) return;
-  const { fromIndex, overIndex, overAfter } = dragState;
+  const { fromIndex, overIndex, overAfter, didMove } = dragState;
+
+  if (dragScrollFrame) cancelAnimationFrame(dragScrollFrame);
+  dragScrollFrame = null;
+  if (dragBadge) dragBadge.remove();
+  dragBadge = null;
+  if (dragGhost) dragGhost.remove();
+  dragGhost = null;
+
   clearDragIndicators();
   document.body.classList.remove("is-dragging");
+  const wrap = document.querySelector(".table-wrap");
+  if (wrap) wrap.classList.remove("drag-active");
   dragState = null;
 
   if (!commit) return;
+
+  if (didMove) {
+    // Live reorder already happened; just save the final order
+    persist("Row moved ✓");
+    render();
+    return;
+  }
+
   if (overIndex === null || fromIndex === overIndex) return;
 
   const moving = data[fromIndex];
@@ -368,31 +474,67 @@ $("rows").addEventListener("mousedown", (e) => {
   if (!tr) return;
 
   e.preventDefault(); // prevent text selection
+  dragMouseX = e.clientX;
+  dragMouseY = e.clientY;
+
   dragState = {
     fromIndex: Number(handle.dataset.dragHandle),
     overIndex: Number(handle.dataset.dragHandle),
-    overAfter: false
+    overAfter: false,
+    didMove: false
   };
+
   document.body.classList.add("is-dragging");
+  const wrap = document.querySelector(".table-wrap");
+  if (wrap) wrap.classList.add("drag-active");
+
   clearDragIndicators();
-  tr.classList.add("dragging");
+
+  // Build a floating copy of the row that visually detaches from the table
+  const rect = tr.getBoundingClientRect();
+  dragOffsetX = e.clientX - rect.left;
+  dragOffsetY = e.clientY - rect.top;
+
+  dragGhost = document.createElement("div");
+  dragGhost.className = "drag-ghost";
+  dragGhost.style.width = rect.width + "px";
+
+  const ghostTable = document.createElement("table");
+  ghostTable.style.minWidth = "0";
+  ghostTable.style.width = "100%";
+  ghostTable.innerHTML = "<tbody>" + tr.outerHTML + "</tbody>";
+  dragGhost.appendChild(ghostTable);
+
+  dragGhost.style.left = rect.left + "px";
+  dragGhost.style.top = rect.top + "px";
+  document.body.appendChild(dragGhost);
+
+  // Original row stays in place as an empty placeholder
+  tr.classList.add("drag-source");
+
+  dragBadge = document.createElement("div");
+  dragBadge.className = "drag-badge";
+  dragBadge.textContent = "Moving row…";
+  dragBadge.style.left = e.clientX + 14 + "px";
+  dragBadge.style.top = e.clientY + 14 + "px";
+  document.body.appendChild(dragBadge);
+
+  dragScrollFrame = requestAnimationFrame(autoScrollWhileDragging);
 });
 
 document.addEventListener("mousemove", (e) => {
   if (!dragState) return;
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  const tr = el ? el.closest("#rows tr") : null;
-  if (!tr || !tr.dataset.index) return;
-
-  const rect = tr.getBoundingClientRect();
-  const after = e.clientY > rect.top + rect.height / 2;
-  dragState.overIndex = Number(tr.dataset.index);
-  dragState.overAfter = after;
-
-  clearDragIndicators();
-  const fromTr = $("rows").querySelector(`tr[data-index="${dragState.fromIndex}"]`);
-  if (fromTr) fromTr.classList.add("dragging");
-  tr.classList.add(after ? "drag-over-after" : "drag-over-before");
+  dragMouseX = e.clientX;
+  dragMouseY = e.clientY;
+  if (dragGhost) {
+    dragGhost.style.left = e.clientX - dragOffsetX + "px";
+    dragGhost.style.top = e.clientY - dragOffsetY + "px";
+  }
+  if (dragBadge) {
+    dragBadge.style.left = e.clientX + 14 + "px";
+    dragBadge.style.top = e.clientY + 14 + "px";
+  }
+  updateDragTarget(e.clientY);
 });
 
 document.addEventListener("mouseup", (e) => {

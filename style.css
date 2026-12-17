@@ -324,15 +324,7 @@ td.note {
 body.dark .day-cell { color: #c2cedb; }
 
 .project-select {
-  border-radius: 16px !important;
-  background: #edf6f1 !important;
-  color: #1f6a45 !important;
-  font-weight: 600;
   min-width: 340px;
-}
-body.dark .project-select {
-  background: #1f3a30 !important;
-  color: #8fd8b0 !important;
 }
 
 /* Status colors */
@@ -394,10 +386,12 @@ tfoot td {
   font-size: 14px;
   line-height: 1;
   padding: 5px 8px;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .drag-handle:hover {
-  background: #e8edf2;
-  color: var(--ink);
+  background: #e3ecf7;
+  color: #2c6db0;
+  border-color: #a9c9ea;
 }
 .drag-handle:active {
   cursor: grabbing;
@@ -407,18 +401,121 @@ body.dark .drag-handle {
   color: #c2cedb;
 }
 body.dark .drag-handle:hover {
-  background: #2d3d52;
+  background: #2d4a68;
+  color: #a9cff5;
 }
 
-tr.dragging {
-  opacity: 0.45;
+/* Table state while dragging */
+.table-wrap.drag-active {
+  border-color: #7ab7e8;
+  box-shadow: 0 0 0 3px #a7d3ff55;
 }
-tr.drag-over-before td {
-  box-shadow: inset 0 3px 0 #4a90e2;
+body.dark .table-wrap.drag-active {
+  box-shadow: 0 0 0 3px #2f5f8f55;
 }
+
+/* Original row: looks emptied out while the copy floats */
+tr.drag-source td {
+  background: var(--soft) !important;
+  position: relative;
+}
+tr.drag-source td > * {
+  visibility: hidden;
+}
+tr.drag-source td::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 2px dashed var(--line);
+  border-radius: 6px;
+  background: #f1f5f988;
+}
+body.dark tr.drag-source td::after {
+  background: #1b263688;
+  border-color: #3d4d62;
+}
+
+/* Floating row copy (detached from the table) */
+.drag-ghost {
+  position: fixed;
+  z-index: 9998;
+  pointer-events: none;
+  opacity: 0.97;
+  transform: rotate(1.2deg) scale(1.015);
+  transform-origin: center;
+  background: var(--card);
+  border: 1px solid #7ab7e8;
+  border-radius: 8px;
+  box-shadow: 0 18px 40px #172b4d55, 0 4px 10px #172b4d33;
+  overflow: hidden;
+}
+.drag-ghost table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 0;
+}
+.drag-ghost th,
+.drag-ghost td {
+  padding: 9px 10px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+.drag-ghost td:last-child { border-right: 0; }
+.drag-ghost tr:last-child td { border-bottom: 0; }
+.drag-ghost input,
+.drag-ghost select {
+  pointer-events: none;
+  opacity: 0.9;
+}
+body.dark .drag-ghost {
+  border-color: #6aa9e8;
+  box-shadow: 0 18px 40px #0008, 0 4px 10px #0006;
+}
+
+/* Drop position indicator */
+tr.drag-over-before td,
 tr.drag-over-after td {
-  box-shadow: inset 0 -3px 0 #4a90e2;
+  position: relative;
 }
+tr.drag-over-before td::before,
+tr.drag-over-after td::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: #2f8fe0;
+  border-radius: 3px;
+  z-index: 3;
+  box-shadow: 0 0 6px #2f8fe088;
+}
+tr.drag-over-before td::before { top: -1px; }
+tr.drag-over-after td::after { bottom: -1px; }
+body.dark tr.drag-over-before td::before,
+body.dark tr.drag-over-after td::after {
+  background: #7ab7e8;
+}
+
+/* Floating label that follows the cursor */
+.drag-badge {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  background: #2f8fe0;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 20px;
+  box-shadow: 0 6px 18px #172b4d55;
+  white-space: nowrap;
+}
+body.dark .drag-badge {
+  background: #4a90e2;
+}
+
 body.is-dragging,
 body.is-dragging * {
   cursor: grabbing !important;
